@@ -28,12 +28,43 @@ function identity(/** @type {string} */ cwd) {
   return succeeds(cwd, 'config', 'user.email') ? [] : ['-c', 'user.name=partition', '-c', 'user.email=partition@localhost'];
 }
 
+/** The branch finished work should land on: `git config partition.branch dev`. */
+function targetOf(/** @type {string} */ project) {
+  return succeeds(project, 'config', 'partition.branch') ? git(project, 'config', 'partition.branch') : '';
+}
+
+/**
+ * Moves the worktree's commit where it belongs. Without a target branch everything stays on partition/auto.
+ * @param {string} project
+ * @param {string} dir
+ * @param {boolean} finished
+ * @returns {string} the branch that now holds the work
+ */
+export function publish(project, dir, finished) {
+  const target = targetOf(project);
+  if (!target) return BRANCH;
+  if (!finished) {
+    // Half-done work must not reach the target branch, now or along with a later task.
+    const wip = `partition/wip-${Date.now()}`;
+    git(dir, 'branch', wip, 'HEAD');
+    git(dir, 'reset', '--hard', `refs/heads/${target}`);
+    return wip;
+  }
+  const checkedOut = succeeds(project, 'symbolic-ref', '-q', 'HEAD') && git(project, 'symbolic-ref', '--short', 'HEAD') === target;
+  // Fast-forward only: if the branch moved meanwhile, the next run merges it first.
+  const moved = checkedOut
+    ? succeeds(project, 'merge', '--ff-only', BRANCH)
+    : succeeds(project, 'fetch', '.', `${BRANCH}:${target}`);
+  return moved ? target : BRANCH;
+}
+
 /**
  * @param {string} project
- * @returns {string} worktree folder, up to date with the project's current commit
+ * @returns {string} worktree folder, up to date with the target branch (or the project's current commit)
  */
 export function prepare(project) {
-  const head = git(project, 'rev-parse', 'HEAD');
+  const target = targetOf(project);
+  const head = git(project, 'rev-parse', '--verify', target ? `refs/heads/${target}` : 'HEAD');
   const id = createHash('sha1').update(project).digest('hex').slice(0, 8);
   const dir = join(paths.home, 'worktrees', `${projectName(project)}-${id}`);
   if (!existsSync(dir)) {

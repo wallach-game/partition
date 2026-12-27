@@ -14,7 +14,7 @@ import { projectName } from '../project.mjs';
 import { isAlive } from '../owner.mjs';
 import { WINDOW_KEYS } from '../core/window.mjs';
 import { loadScheduler, updateScheduler } from './store.mjs';
-import { BRANCH, commit, prepare } from './workspace.mjs';
+import { commit, prepare, publish } from './workspace.mjs';
 
 const TASK_FILE = 'TASKS.md';
 const DONE_MARK = 'TASK_DONE';
@@ -188,7 +188,8 @@ export async function runOnce({ root, reserve = 20, allowedTools }, deps = {}) {
       const limited = stage === 'wrap' || stage === 'block' || /usage limit|limit reached|rate.?limit|hit your .*limit/i.test(`${text}\n${r.stderr}`);
       status = finished ? 'done' : limited ? 'unfinished' : 'failed';
       const changed = commit(dir, `${status === 'done' ? '' : 'WIP: '}${task}\n\nRun by partition.`);
-      detail = `${changed ? `committed to ${BRANCH}` : 'no changes'}${finished ? '' : `: ${(text || r.stderr).trim().slice(-300)}`}`;
+      const branch = changed ? publish(project, dir, status === 'done') : '';
+      detail = `${changed ? `committed to ${branch}` : 'no changes'}${finished ? '' : `: ${(text || r.stderr).trim().slice(-300)}`}`;
     } catch (err) {
       detail = err instanceof Error ? err.message.slice(0, 300) : String(err);
     }

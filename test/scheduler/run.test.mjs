@@ -85,6 +85,30 @@ test('a task that fails twice is skipped; partial work is kept', async () => {
   assert.equal(readFileSync(join(c, 'TASKS.md'), 'utf8'), '- [ ] job\n');
 });
 
+test('partition.branch: finished work lands on that branch, unfinished work does not', async () => {
+  const d = makeProject('d', '- [ ] good\n- [ ] half\n- [ ] also good\n');
+  git(d, 'branch', 'dev');
+  git(d, 'config', 'partition.branch', 'dev');
+  const main = git(d, 'rev-parse', 'HEAD');
+  setProjectBudget(d, 'fiveHour', 10, 'en');
+  const run = (/** @type {ReturnType<typeof fake>} */ claude) => runOnce({ root: projects }, { usage: usage(0), claude });
+
+  await run(fake('good.txt', 'TASK_DONE'));
+  assert.equal(git(d, 'show', 'dev:good.txt'), 'x');
+  assert.equal(git(d, 'rev-parse', 'HEAD'), main, 'the checked-out branch stays');
+
+  updateScheduler((s) => { s.done[d].push('also good'); });
+  await run(fake('half.txt', 'not yet', 1));
+  assert.throws(() => git(d, 'show', 'dev:half.txt'));
+  assert.match(git(d, 'branch', '--list', 'partition/wip-*'), /wip-/);
+
+  git(d, 'checkout', '-q', 'dev');
+  updateScheduler((s) => { s.done[d] = ['good', 'half']; });
+  await run(fake('more.txt', 'TASK_DONE'));
+  assert.equal(readFileSync(join(d, 'more.txt'), 'utf8').trim(), 'x', 'a checked-out target is updated on disk');
+  assert.throws(() => git(d, 'show', 'dev:half.txt'));
+});
+
 test('PARTITION_PROJECT overrides the folder', () => {
   process.env.PARTITION_PROJECT = '/real/project';
   try {

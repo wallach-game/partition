@@ -95,8 +95,8 @@ export function parseUsage(text, nowMs = Date.now()) {
     if (!Number.isFinite(used) || used < 0 || used > 100 || resets == null) return null;
     return { used_percentage: used, resets_at: resets };
   };
-  const five = read(/^Current session: (\d+(?:\.\d+)?)% used · resets (.+)$/m);
-  const week = read(/^Current week \(all models\): (\d+(?:\.\d+)?)% used · resets (.+)$/m);
+  const five = read(/^Current session: (\d+(?:\.\d+)?)% used(?: · [^·\n]+)*? · resets (.+)$/m);
+  const week = read(/^Current week \(all models\): (\d+(?:\.\d+)?)% used(?: · [^·\n]+)*? · resets (.+)$/m);
   return five && week ? { five_hour: five, seven_day: week } : null;
 }
 

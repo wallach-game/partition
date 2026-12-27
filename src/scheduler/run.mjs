@@ -136,7 +136,8 @@ function promptFor(project, task) {
     task,
     '',
     `Do not edit ${TASK_FILE} and do not commit; your changes are committed for you.`,
-    `If the task is completely finished, end your reply with a line containing only ${DONE_MARK}.`,
+    `If you made all the changes the task needs, end your reply with a line containing only ${DONE_MARK}.`,
+    'Not being able to run commands or tests does not make it unfinished: say what should be run, then still add that line.',
     'Otherwise explain what is left.',
   ].join('\n');
 }

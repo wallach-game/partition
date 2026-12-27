@@ -8,6 +8,7 @@ import { loadScheduler, updateScheduler } from '../../src/scheduler/store.mjs';
 import { git } from '../../src/scheduler/workspace.mjs';
 import { setProjectBudget } from '../../src/commands/budget.mjs';
 import { findProject } from '../../src/project.mjs';
+import { parseUsage } from '../../src/claude/usage.mjs';
 
 const root = useTempHome();
 const projects = join(root, 'projects');
@@ -107,6 +108,20 @@ test('partition.branch: finished work lands on that branch, unfinished work does
   await run(fake('more.txt', 'TASK_DONE'));
   assert.equal(readFileSync(join(d, 'more.txt'), 'utf8').trim(), 'x', 'a checked-out target is updated on disk');
   assert.throws(() => git(d, 'show', 'dev:half.txt'));
+});
+
+test('reset times as printed by Claude Code 2.1.302, and a missing target branch', async () => {
+  const now = Date.UTC(2026, 11, 27, 18);
+  const limits = parseUsage('Current session: 3% used · resets Dec 27, 11pm (UTC)\nCurrent week (all models): 8% used · resets Jan 2, 2027, 12pm (UTC)', now);
+  assert.equal(limits?.five_hour.resets_at, Date.UTC(2026, 11, 27, 23) / 1000);
+  assert.equal(limits?.seven_day.resets_at, Date.UTC(2027, 0, 2, 12) / 1000);
+
+  const e = makeProject('e', '- [ ] task\n');
+  git(e, 'config', 'partition.branch', 'nope');
+  setProjectBudget(e, 'fiveHour', 5, 'en');
+  const r = await runOnce({ root: projects }, { usage: usage(0), claude: async () => { throw new Error('must not run'); } });
+  assert.equal(r.ran, false);
+  assert.equal(loadScheduler().failed[e], undefined);
 });
 
 test('PARTITION_PROJECT overrides the folder', () => {

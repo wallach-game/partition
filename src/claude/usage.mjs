@@ -52,7 +52,7 @@ export function zonedToEpochMs(y, mo, d, h, mi, tz) {
  * @returns {number | null}
  */
 export function parseResetTime(text, nowMs) {
-  const m = /^(?:([A-Za-z]{3})[a-z]*\.? (\d{1,2})(?:,? (\d{4}))? at )?(\d{1,2})(?::(\d{2}))? ?(am|pm)(?: \(([^)]+)\))?$/i.exec(text.trim());
+  const m = /^(?:([A-Za-z]{3})[a-z]*\.? (\d{1,2})(?:,? (\d{4}))?(?: at |, ))?(\d{1,2})(?::(\d{2}))? ?(am|pm)(?: \(([^)]+)\))?$/i.exec(text.trim());
   if (!m) return null;
   const [, mon, day, year, hh, mm = '0', ampm, tz] = m;
   if (tz) {

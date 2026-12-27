@@ -166,12 +166,20 @@ export async function runOnce({ root, reserve = 20, allowedTools }, deps = {}) {
     if (!next) return idle('every project with tasks has used its share');
     const { project, task } = next;
 
+    // A repository problem (missing branch, merge conflict) is not the task's fault, so it is not counted against it.
+    let dir;
+    try {
+      dir = prepare(project);
+    } catch (err) {
+      updateScheduler((s) => { s.lastRun[project] = Date.now(); });
+      return idle(`${projectName(project)}: ${(err instanceof Error ? err.message : String(err)).trim().slice(-200)}`);
+    }
+
     updateScheduler((s) => { s.running = { project, task, startedAt: Date.now() }; s.note = ''; s.lastRun[project] = Date.now(); });
     /** @type {'done' | 'unfinished' | 'failed'} */
     let status = 'failed';
     let detail = '';
     try {
-      const dir = prepare(project);
       const session = randomUUID();
       const r = await (deps.claude ?? runClaude)({
         cwd: dir,

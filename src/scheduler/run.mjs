@@ -14,7 +14,7 @@ import { projectName } from '../project.mjs';
 import { isAlive } from '../owner.mjs';
 import { WINDOW_KEYS } from '../core/window.mjs';
 import { loadScheduler, updateScheduler } from './store.mjs';
-import { commit, prepare, publish } from './workspace.mjs';
+import { commit, git, prepare, publish } from './workspace.mjs';
 
 const TASK_FILE = 'TASKS.md';
 const DONE_MARK = 'TASK_DONE';
@@ -142,6 +142,34 @@ function promptFor(project, task) {
   ].join('\n');
 }
 
+/** `git config partition.test "<command>"`: must pass before work counts as done. */
+function testCommandOf(/** @type {string} */ project) {
+  try {
+    return git(project, 'config', 'partition.test');
+  } catch {
+    return '';
+  }
+}
+
+/** @param {string} command @param {string} cwd @returns {Promise<{ ok: boolean, output: string }>} */
+export function runTests(command, cwd, timeoutMs = TASK_TIMEOUT_MS) {
+  return new Promise((resolve) => {
+    const unix = process.platform !== 'win32';
+    // Own process group, so a timeout also stops everything the tests started.
+    const child = spawn(command, { cwd, shell: true, detached: unix, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, CI: 'true' } });
+    let output = '';
+    const keep = (/** @type {Buffer} */ c) => { output = (output + c).slice(-4000); };
+    child.stdout.on('data', keep);
+    child.stderr.on('data', keep);
+    const timer = setTimeout(() => {
+      output += '\ntests timed out';
+      try { if (unix && child.pid) process.kill(-child.pid, 'SIGKILL'); else child.kill(); } catch {}
+    }, timeoutMs);
+    child.on('error', (e) => { clearTimeout(timer); resolve({ ok: false, output: e.message }); });
+    child.on('close', (code) => { clearTimeout(timer); resolve({ ok: code === 0, output }); });
+  });
+}
+
 /**
  * @param {{ root: string, reserve?: number, allowedTools?: string }} options reserve: percent of each limit kept for you
  * @param {{ claude?: typeof runClaude, usage?: typeof fetchAccountUsage }} [deps] for tests
@@ -196,9 +224,19 @@ export async function runOnce({ root, reserve = 20, allowedTools }, deps = {}) {
       const stage = check(project, loadConfig(), loadState(), Date.now() / 1000).stage;
       const limited = stage === 'wrap' || stage === 'block' || /usage limit|limit reached|rate.?limit|hit your .*limit/i.test(`${text}\n${r.stderr}`);
       status = finished ? 'done' : limited ? 'unfinished' : 'failed';
+      // Commit before testing, so that files the tests create are not committed.
       const changed = commit(dir, `${status === 'done' ? '' : 'WIP: '}${task}\n\nRun by partition.`);
+      let why = finished ? '' : (text || r.stderr).trim().slice(-300);
+      const test = testCommandOf(project);
+      let tested = '';
+      if (finished && changed && test) {
+        updateScheduler((s) => { if (s.running) s.running.task = `testing: ${task}`; });
+        const t = await runTests(test, dir);
+        if (t.ok) tested = ', tests passed';
+        else { status = 'failed'; why = `tests failed: ${t.output.trim().slice(-600)}`; }
+      }
       const branch = changed ? publish(project, dir, status === 'done') : '';
-      detail = `${changed ? `committed to ${branch}` : 'no changes'}${finished ? '' : `: ${(text || r.stderr).trim().slice(-300)}`}`;
+      detail = `${changed ? `committed to ${branch}` : 'no changes'}${tested}${why ? `: ${why}` : ''}`;
     } catch (err) {
       detail = err instanceof Error ? err.message.slice(0, 300) : String(err);
     }

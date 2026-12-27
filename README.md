@@ -180,6 +180,8 @@ It only runs projects that have **both** a share and an open task.
 
 - Your checkout is not touched. Work happens in a separate worktree and is committed to the branch `partition/auto`.
   Nothing is pushed or merged; review with `git log -p partition/auto` and merge when you are happy.
+- To test each task before it counts as done, run `git config partition.test "npm ci && npm test"` in the project.
+  The command runs in a fresh checkout, under your user, after Claude's changes. If it fails, the work does not reach your branch.
 - To have finished work land on one of your branches instead, run `git config partition.branch dev` in the project.
   Finished tasks fast-forward that branch; unfinished work is set aside on `partition/wip-*`. Still nothing is pushed.
 - It keeps 20% of the 5-hour and weekly limits for you (`PARTITION_RESERVE`), and does not start if it cannot read usage.

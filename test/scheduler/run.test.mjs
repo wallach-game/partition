@@ -128,6 +128,25 @@ test('reset times as printed by Claude Code 2.1.302, and a missing target branch
   assert.equal(loadScheduler().failed[e], undefined);
 });
 
+test('partition.test gates the target branch', async () => {
+  const f = makeProject('f', '- [ ] breaks\n- [ ] works\n');
+  git(f, 'branch', 'dev');
+  git(f, 'config', 'partition.branch', 'dev');
+  git(f, 'config', 'partition.test', 'node -e "process.exit(require(\'fs\').existsSync(\'bad.txt\')?1:0)"');
+  setProjectBudget(f, 'fiveHour', 1, 'en');
+  writeFileSync(join(projects, 'e', 'TASKS.md'), ''); // leave only this project with work
+
+  await runOnce({ root: projects }, { usage: usage(0), claude: fake('bad.txt', 'TASK_DONE') });
+  assert.throws(() => git(f, 'show', 'dev:bad.txt'));
+  assert.match(loadScheduler().log[0].detail, /tests failed/);
+  assert.equal(loadScheduler().failed[f].breaks, 1);
+
+  updateScheduler((s) => { s.done[f] = ['breaks']; });
+  await runOnce({ root: projects }, { usage: usage(0), claude: fake('ok.txt', 'TASK_DONE') });
+  assert.equal(git(f, 'show', 'dev:ok.txt'), 'x');
+  assert.match(loadScheduler().log[0].detail, /tests passed/);
+});
+
 test('PARTITION_PROJECT overrides the folder', () => {
   process.env.PARTITION_PROJECT = '/real/project';
   try {

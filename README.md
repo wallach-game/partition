@@ -164,6 +164,24 @@ Then give the project you are in a share:
 
 Needs a **Pro or Max** plan (usage percentages only come to subscribers), **Node.js 18+**, and macOS or Linux. In the desktop app, the `claude` command must be installed too (on `PATH` or in `~/.local/bin`).
 
+## Docker (headless server)
+
+```bash
+git clone https://github.com/wallach-game/partition && cd partition
+cp .env.example .env        # set PARTITION_UI_URL to http://<server-address>:8765
+docker compose up -d --build
+docker compose logs         # prints the settings page link, including its token
+docker exec -it partition claude   # log in once
+```
+
+Put your projects in `./projects` (or set `PROJECTS_DIR`). Each folder shows up in the settings page.
+Run Claude in a project with `docker exec -it -w /work/<folder> partition claude`.
+Only Claude Code run **inside the container** is limited.
+
+The page is served over plain HTTP. Anyone who can reach port 8765 and has the link can change budgets
+and Claude settings, so keep it on a trusted network. To replace the token, delete
+`~/.partition/ui-token` in the container and restart it.
+
 ## Commands
 
 | Command | What it does |

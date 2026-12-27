@@ -2,7 +2,8 @@
 // 네이티브 창은 프로세스 수명을 따르고, 브라우저만 heartbeat로 종료한다.
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { WINDOW_KEYS, isExpired } from '../core/window.mjs';
 import { allowedRange, otherUsage } from '../core/allocation.mjs';
 import { loadConfig } from '../store/config.mjs';
@@ -27,6 +28,19 @@ const FILES = /** @type {const} */ ({
 });
 const HEARTBEAT_TIMEOUT_MS = 30_000;
 
+/** Folders inside PARTITION_PROJECTS_DIR, so they can get a budget before their first run. */
+function listedProjects() {
+  const root = process.env.PARTITION_PROJECTS_DIR;
+  if (!root) return [];
+  try {
+    return readdirSync(root, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
+      .map((e) => join(root, e.name));
+  } catch {
+    return [];
+  }
+}
+
 /**
  * 화면에 필요한 값 전부.
  * @param {string} project 창을 연 프로젝트
@@ -36,7 +50,7 @@ export function snapshot(project) {
   const state = loadState();
   const nowSec = Date.now() / 1000;
   const pluginManaged = provider() === 'codex' && state.codexHookSource === 'plugin';
-  const known = new Set([project, ...Object.keys(config.budgets)]);
+  const known = new Set([project, ...listedProjects(), ...Object.keys(config.budgets)]);
   for (const key of WINDOW_KEYS) for (const p of Object.keys(state.windows[key]?.byProject ?? {})) known.add(p);
   /** @param {import('../core/window.mjs').WindowKey} k */
   const live = (k) => (isExpired(state.windows[k], nowSec) ? undefined : state.windows[k]);
@@ -82,10 +96,13 @@ async function readBody(req) {
 }
 
 /**
- * @param {{ project: string, port?: number, heartbeatTimeoutMs?: number }} opts
+ * @param {{ project: string, port?: number, heartbeatTimeoutMs?: number, host?: string, token?: string, allowedHosts?: string[] }} opts
+ * host/token/allowedHosts are for the Docker server; the defaults stay local-only.
  */
-export function startServer({ project, port = 0, heartbeatTimeoutMs = HEARTBEAT_TIMEOUT_MS }) {
-  const token = randomBytes(24).toString('hex');
+export function startServer({
+  project, port = 0, heartbeatTimeoutMs = HEARTBEAT_TIMEOUT_MS,
+  host = '127.0.0.1', token = randomBytes(24).toString('hex'), allowedHosts = [],
+}) {
   let lastBeat = Date.now();
   let windowManaged = false;
   /** @type {() => void} */
@@ -100,7 +117,7 @@ export function startServer({ project, port = 0, heartbeatTimeoutMs = HEARTBEAT_
     };
     const addr = /** @type {import('node:net').AddressInfo} */ (server.address());
     // DNS rebinding 방지: Host가 정확히 우리 주소일 때만.
-    if (req.headers.host !== `127.0.0.1:${addr.port}`) return send(403, { error: 'host' });
+    if (req.headers.host !== `127.0.0.1:${addr.port}` && !allowedHosts.includes(req.headers.host ?? '')) return send(403, { error: 'host' });
     const url = new URL(req.url ?? '/', `http://127.0.0.1:${addr.port}`);
 
     if (req.method === 'GET' && url.pathname in FILES) {
@@ -166,7 +183,7 @@ export function startServer({ project, port = 0, heartbeatTimeoutMs = HEARTBEAT_
 
   return new Promise((/** @type {(v: { url: string, token: string, close: () => void, closed: Promise<unknown>, setWindowManaged: (managed: boolean) => void }) => void} */ resolve, reject) => {
     server.on('error', reject);
-    server.listen(port, '127.0.0.1', () => {
+    server.listen(port, host, () => {
       const { port: p } = /** @type {import('node:net').AddressInfo} */ (server.address());
       // 토큰은 #fragment로 넘겨 서버 로그·Referer에 남지 않게 한다.
       resolve({ url: `http://127.0.0.1:${p}/#${token}`, token, close, closed, setWindowManaged });

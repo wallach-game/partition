@@ -76,3 +76,23 @@ test('browser heartbeat works without refreshing state and abandoned browser pag
     assert.equal(await Promise.race([s.closed.then(() => true), delay(1500).then(() => false)]), true);
   } finally { s.close(); await s.closed; }
 });
+
+test('Docker options: fixed token, extra allowed host, project folders listed', async () => {
+  const projects = join(root, 'work');
+  mkdirSync(join(projects, 'alpha'), { recursive: true });
+  process.env.PARTITION_PROJECTS_DIR = projects;
+  const s = await startServer({ project: proj, token: 'fixed', allowedHosts: ['server.test:8765'] });
+  const port = Number(new URL(s.url).port);
+  const headers = { host: 'server.test:8765', 'x-partition-token': 'fixed' };
+  try {
+    const ok = /** @type {any} */ (await call(port, '/api/state', { headers }));
+    assert.equal(ok.status, 200);
+    assert.ok(JSON.parse(ok.data).projects.some((/** @type {any} */ p) => p.name === 'alpha'));
+    assert.equal(/** @type {any} */ (await call(port, '/api/state', { headers: { ...headers, host: 'evil.test' } })).status, 403);
+    assert.equal(/** @type {any} */ (await call(port, '/api/state', { headers: { host: 'server.test:8765' } })).status, 403);
+  } finally {
+    delete process.env.PARTITION_PROJECTS_DIR;
+    s.close();
+    await s.closed;
+  }
+});

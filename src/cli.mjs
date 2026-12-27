@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // 터미널용 CLI. hook·GUI와 같은 commands/ 모듈을 쓴다(토큰 안 씀).
+import { resolve } from 'node:path';
 import { loadConfig } from './store/config.mjs';
 import { loadState } from './store/state.mjs';
 import { findProject } from './project.mjs';
@@ -10,6 +11,7 @@ import { setRules } from './commands/rules.mjs';
 import { setup, setupPlanText, uninstall, uninstallPlanText } from './commands/setup.mjs';
 import { openUi, openUiDetached, serveUi, startUiDetached } from './commands/ui.mjs';
 import { provider } from './store/paths.mjs';
+import { optionsFromEnv, runLoop, runOnce } from './scheduler/run.mjs';
 
 const HELP = `partition — per-project budgets for Claude and Codex usage limits
 
@@ -19,6 +21,8 @@ const HELP = `partition — per-project budgets for Claude and Codex usage limit
   partition rules [--warn 80] [--margin 3] [--block on|off] [--lang auto|ko|en]
   partition ui [--detach]           open the settings window
   partition ui --serve              serve settings for an in-app browser panel
+  partition run [--once] [--dir <folder>] [--reserve <pct>]
+                                    work through TASKS.md of projects that have a budget
   partition setup [--plan|--apply]  connect the status line (shows the change first)
   partition uninstall [--plan|--apply]
 
@@ -102,6 +106,13 @@ async function main() {
         const owner = takeOption(args, '--owner');
         return openUi(project, owner ? { ownerPid: Number(owner) } : {});
       }
+    case 'run': {
+      const dir = takeOption(args, '--dir');
+      const reserve = takeOption(args, '--reserve');
+      const options = { ...optionsFromEnv(), ...(dir ? { root: resolve(dir) } : {}), ...(reserve ? { reserve: Number(reserve) } : {}) };
+      if (takeFlag(args, '--once')) return print((await runOnce(options)).note);
+      return runLoop(options);
+    }
     case 'setup':
       return print(args.includes('--apply') ? setup() : setupPlanText());
     case 'uninstall':

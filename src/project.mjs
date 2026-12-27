@@ -7,6 +7,8 @@ import { basename, dirname, resolve } from 'node:path';
  * @returns {string} 프로젝트 키(절대 경로)
  */
 export function findProject(cwd) {
+  // The scheduler works in a separate worktree but the usage belongs to the real project.
+  if (process.env.PARTITION_PROJECT) return process.env.PARTITION_PROJECT;
   const start = resolve(cwd);
   for (let dir = start; ; dir = dirname(dir)) {
     // .git은 폴더일 수도, worktree면 파일일 수도 있다.

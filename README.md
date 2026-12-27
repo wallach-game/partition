@@ -164,6 +164,44 @@ Then give the project you are in a share:
 
 Needs a **Pro or Max** plan (usage percentages only come to subscribers), **Node.js 18+**, and macOS or Linux. In the desktop app, the `claude` command must be installed too (on `PATH` or in `~/.local/bin`).
 
+## Scheduler: let it work through your projects
+
+1. Each project is a folder in the projects folder, with its own git repository and at least one commit.
+2. Give it a share on the settings page (or `partition budget 30` inside it).
+3. Write tasks in its `TASKS.md`:
+
+   ```markdown
+   - [ ] Add a test for the config loader
+   - [ ] Fix the typo in the help text
+   ```
+
+The scheduler picks the project that has used the smallest part of its share and runs its next task with `claude -p`.
+It only runs projects that have **both** a share and an open task.
+
+- Your checkout is not touched. Work happens in a separate worktree and is committed to the branch `partition/auto`.
+  Nothing is pushed or merged; review with `git log -p partition/auto` and merge when you are happy.
+- It keeps 20% of the 5-hour and weekly limits for you (`PARTITION_RESERVE`), and does not start if it cannot read usage.
+- It does not tick boxes in `TASKS.md`. Finished tasks are remembered and shown on the settings page; a task that
+  fails twice is skipped. Reword it to try again.
+- Claude may edit files but not run commands. To allow some, set `PARTITION_ALLOWED_TOOLS`, for example
+  `Bash(npm test:*)`. Anything you allow runs unattended with your user's rights.
+
+`partition run --once` does one step by hand.
+
+## Server install (Linux, no Docker)
+
+Needs git, Node 18+ and Claude Code, logged in once with `claude`.
+
+```bash
+sudo apt install -y git nodejs
+curl -fsSL https://claude.ai/install.sh | bash
+~/.local/bin/claude            # log in, then /exit
+git clone https://github.com/wallach-game/partition ~/partition
+sh ~/partition/scripts/install.sh
+```
+
+The script prints the settings page link. Projects go in `~/projects`.
+
 ## Docker (headless server)
 
 ```bash

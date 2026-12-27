@@ -17,6 +17,7 @@ const TEXT = {
     'stats.reset': '리셋', 'stats.noData': '아직 사용률 값이 없어요',
     'stage.ok': '여유', 'stage.warn': '경고', 'stage.wrap': '마무리', 'stage.block': '차단', 'stage.none': '제한 없음',
     'note.attribution': '사용률이 오르면, 그 사이 각 프로젝트에서 쓴 토큰 비중대로 나눠 셉니다. 토큰 가중치는 API 가격 비율을 빌린 가정이라 실제와 다를 수 있어요.',
+    'sched.title': '자동 작업', 'sched.pause': '일시정지', 'sched.resume': '다시 시작', 'sched.running': '작업 중', 'sched.idle': '대기 중',
     'rules.warn': '경고 시점 (예산 대비)', 'rules.warn.hint': '이 비율에 닿으면 한 번 알려요.',
     'rules.margin': '마무리 지시 (예산까지 남은 양)', 'rules.margin.hint': '남은 양이 이 이하면 AI에게 하던 일을 마무리하라고 지시해요.',
     'rules.block': '예산 도달 시 차단', 'rules.block.hint': '끄면 경고와 마무리 지시만 해요. 응답 하나만큼 넘칠 수 있어요.',
@@ -41,6 +42,7 @@ const TEXT = {
     'stats.reset': 'Resets', 'stats.noData': 'No usage value yet',
     'stage.ok': 'OK', 'stage.warn': 'Warning', 'stage.wrap': 'Wrap up', 'stage.block': 'Blocked', 'stage.none': 'No limit',
     'note.attribution': 'When usage goes up, the increase is split by the tokens each project used in between. Token weights borrow API price ratios; that is an assumption and may differ from reality.',
+    'sched.title': 'Scheduler', 'sched.pause': 'Pause', 'sched.resume': 'Resume', 'sched.running': 'Working on', 'sched.idle': 'Waiting',
     'rules.warn': 'Warn at (of budget)', 'rules.warn.hint': 'Shown once when the project reaches this share.',
     'rules.margin': 'Wrap up when left', 'rules.margin.hint': 'When this much or less is left, the model is asked to wrap up.',
     'rules.block': 'Block at budget', 'rules.block.hint': 'Off: warn and wrap up only. It can overshoot by one response.',
@@ -97,6 +99,19 @@ function el(tag, props = {}, children = []) {
 
 function stats(target, rows) {
   target.replaceChildren(...rows.flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v })]));
+}
+
+// ---- scheduler ----
+
+function renderScheduler() {
+  const s = snap.scheduler;
+  $('scheduler-card').hidden = !s;
+  if (!s) return;
+  $('scheduler-pause').textContent = tr(s.paused ? 'sched.resume' : 'sched.pause');
+  $('scheduler-now').textContent = s.running
+    ? `${tr('sched.running')}: ${s.running.name} - ${s.running.task}`
+    : `${tr('sched.idle')}${s.note ? `: ${s.note}` : ''}`;
+  stats($('scheduler-log'), s.log.map((e) => [`${fmtTime(e.at / 1000)} ${e.name}`, `${e.status}: ${e.task} (${e.detail})`]));
 }
 
 // ---- 예산 탭 ----
@@ -350,6 +365,7 @@ async function checkDesktopConnection() {
 // ---- 공통 ----
 
 function render() {
+  renderScheduler();
   document.documentElement.lang = snap.lang;
   document.title = snap.provider === 'codex' ? 'Partition · Codex' : 'Partition';
   $('brand').textContent = document.title;
@@ -427,6 +443,15 @@ function bind() {
   $('budget-cancel').addEventListener('click', () => {
     draft = null;
     render();
+  });
+
+  $('scheduler-pause').addEventListener('click', async () => {
+    try {
+      snap = (await api('scheduler', { paused: !snap.scheduler.paused })).state;
+      render();
+    } catch {
+      toast(tr('error'));
+    }
   });
 
   $('rule-warn').addEventListener('change', (e) => saveRules({ warnAt: Number(e.target.value) / 100 }));

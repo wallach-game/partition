@@ -18,4 +18,4 @@ RUN claude plugin marketplace add /opt/partition \
 
 WORKDIR /work
 EXPOSE 8765
-CMD ["node", "/opt/partition/src/docker/serve.mjs"]
+CMD ["node", "/opt/partition/src/scheduler/serve.mjs"]

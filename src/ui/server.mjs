@@ -17,6 +17,7 @@ import { setup, setupPlanText, uninstall, uninstallPlanText } from '../commands/
 import { isConnected } from '../commands/setup.mjs';
 import { provider, paths } from '../store/paths.mjs';
 import { PLUGIN_ROOT } from '../root.mjs';
+import { loadScheduler, updateScheduler } from '../scheduler/store.mjs';
 import { reviewDesktop, approveDesktop } from '../codex/desktop.mjs';
 
 const PAGE_DIR = new URL('./page/', import.meta.url);
@@ -41,6 +42,12 @@ function listedProjects() {
   }
 }
 
+function schedulerView() {
+  const s = loadScheduler();
+  const named = (/** @type {{ project: string }} */ e) => ({ ...e, name: projectName(e.project) });
+  return { paused: s.paused, note: s.note, running: s.running && named(s.running), log: s.log.slice(0, 10).map(named) };
+}
+
 /**
  * 화면에 필요한 값 전부.
  * @param {string} project 창을 연 프로젝트
@@ -63,6 +70,7 @@ export function snapshot(project) {
   }));
   return {
     current: project,
+    scheduler: process.env.PARTITION_SCHEDULER ? schedulerView() : null,
     provider: provider(),
     configPath: paths.config,
     lang: resolveLang(config.language),
@@ -148,6 +156,11 @@ export function startServer({
         const b = await readBody(req);
         const r = setProjectBudget(String(b.project), b.window === 'sevenDay' ? 'sevenDay' : 'fiveHour', b.value == null ? null : Number(b.value), lang);
         return send(r.ok ? 200 : 400, { ...r, state: snapshot(project) });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/scheduler') {
+        const b = await readBody(req);
+        updateScheduler((s) => { s.paused = b.paused === true; });
+        return send(200, { state: snapshot(project) });
       }
       if (req.method === 'POST' && url.pathname === '/api/rules') {
         const r = setRules(await readBody(req));

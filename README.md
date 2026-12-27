@@ -202,6 +202,12 @@ sh ~/partition/scripts/install.sh
 
 The script prints the settings page link. Projects go in `~/projects`.
 
+## Updating
+
+```bash
+sh scripts/update.sh        # in the checkout on the server, for both service and Docker installs
+```
+
 ## Docker (headless server)
 
 ```bash

@@ -57,7 +57,7 @@ test('only budgeted projects with tasks run; work lands on partition/auto and th
   assert.equal(git(a, 'rev-parse', 'HEAD'), head);
   assert.equal(existsSync(join(a, 'a.txt')), false);
   assert.equal(git(a, 'show', 'partition/auto:a.txt'), 'x');
-  assert.deepEqual(loadScheduler().done[a], ['write a']);
+  assert.equal(readFileSync(join(a, 'TASKS.md'), 'utf8'), '- [x] write a\n- [ ] second\n');
 
   // The next task builds on the unmerged work.
   await runOnce({ root: projects }, { usage: usage(10), claude: fake('b.txt', 'TASK_DONE') });
@@ -98,7 +98,7 @@ test('partition.branch: finished work lands on that branch, unfinished work does
   assert.equal(git(d, 'show', 'dev:good.txt'), 'x');
   assert.equal(git(d, 'rev-parse', 'HEAD'), main, 'the checked-out branch stays');
 
-  updateScheduler((s) => { s.done[d].push('also good'); });
+  updateScheduler((s) => { (s.done[d] ??= []).push('also good'); });
   await run(fake('half.txt', 'not yet', 1));
   assert.throws(() => git(d, 'show', 'dev:half.txt'));
   assert.match(git(d, 'branch', '--list', 'partition/wip-*'), /wip-/);
@@ -145,6 +145,37 @@ test('partition.test gates the target branch', async () => {
   await runOnce({ root: projects }, { usage: usage(0), claude: fake('ok.txt', 'TASK_DONE') });
   assert.equal(git(f, 'show', 'dev:ok.txt'), 'x');
   assert.match(loadScheduler().log[0].detail, /tests passed/);
+});
+
+test('new commits on origin are merged into the target branch before a task runs', async () => {
+  const origin = makeProject('../origin', '');
+  git(origin, 'checkout', '-qb', 'dev');
+  const g = join(projects, 'g');
+  git(projects, 'clone', '-q', '-b', 'dev', origin, g);
+  git(g, 'config', 'user.email', 't@example.test');
+  git(g, 'config', 'user.name', 't');
+  git(g, 'config', 'partition.branch', 'dev');
+  writeFileSync(join(g, 'TASKS.md'), '- [ ] job\n');
+  writeFileSync(join(origin, 'upstream.txt'), 'new\n');
+  git(origin, 'add', '-A');
+  git(origin, 'commit', '-qm', 'upstream');
+  setProjectBudget(g, 'fiveHour', 1, 'en');
+  for (const other of ['d', 'f']) writeFileSync(join(projects, other, 'TASKS.md'), '');
+
+  let sawUpstream = false;
+  await runOnce({ root: projects }, { usage: usage(0), claude: async (o) => {
+    sawUpstream = existsSync(join(o.cwd, 'upstream.txt'));
+    return fake('job.txt', 'TASK_DONE')(o);
+  } });
+  assert.equal(sawUpstream, true);
+  assert.equal(git(g, 'show', 'dev:job.txt'), 'x');
+  assert.equal(git(g, 'show', 'dev:upstream.txt'), 'new');
+
+  writeFileSync(join(g, 'TASKS.md'), '- [ ] later\n');
+  git(g, 'remote', 'set-url', 'origin', join(root, 'gone'));
+  const r = await runOnce({ root: projects }, { usage: usage(0), claude: async () => { throw new Error('must not run'); } });
+  assert.match(r.note, /cannot fetch/);
+  assert.equal(loadScheduler().failed[g], undefined);
 });
 
 test('PARTITION_PROJECT overrides the folder', () => {

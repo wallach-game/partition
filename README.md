@@ -185,8 +185,10 @@ It only runs projects that have **both** a share and an open task.
 - To have finished work land on one of your branches instead, run `git config partition.branch dev` in the project.
   Finished tasks fast-forward that branch; unfinished work is set aside on `partition/wip-*`. Still nothing is pushed.
 - It keeps 20% of the 5-hour and weekly limits for you (`PARTITION_RESERVE`), and does not start if it cannot read usage.
-- It does not tick boxes in `TASKS.md`. Finished tasks are remembered and shown on the settings page; a task that
-  fails twice is skipped. Reword it to try again.
+- Finished tasks are ticked `- [x]` in `TASKS.md`; untick one to run it again. A task that fails twice is skipped.
+  Reword it to try again.
+- With `partition.branch` set and an `origin` remote, that branch is fetched and merged before each task. If that
+  fails (no access, conflict) the task waits.
 - Claude may edit files but not run commands. To allow some, set `PARTITION_ALLOWED_TOOLS`, for example
   `Bash(npm test:*)`. Anything you allow runs unattended with your user's rights.
 

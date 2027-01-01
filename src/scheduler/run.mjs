@@ -107,6 +107,16 @@ function takeRunLock() {
   return null;
 }
 
+/** Marks the task `- [x]` in TASKS.md. @param {string} file @param {string} task @returns {boolean} */
+export function tickTask(file, task) {
+  const lines = readFileSync(file, 'utf8').split('\n');
+  const i = lines.findIndex((l) => parseTasks(l)[0] === task);
+  if (i < 0) return false;
+  lines[i] = lines[i].replace('[ ]', '[x]');
+  writeFileSync(file, lines.join('\n'));
+  return true;
+}
+
 /** @param {string} id */
 function findTranscript(id) {
   const base = join(claudeDir(), 'projects');
@@ -240,10 +250,15 @@ export async function runOnce({ root, reserve = 20, allowedTools }, deps = {}) {
     } catch (err) {
       detail = err instanceof Error ? err.message.slice(0, 300) : String(err);
     }
+    let ticked = false;
+    if (status === 'done') {
+      try { ticked = tickTask(join(project, TASK_FILE), task); } catch {}
+    }
     updateScheduler((s) => {
       s.running = null;
       s.log.unshift({ at: Date.now(), project, task, status, detail });
-      if (status === 'done') (s.done[project] ??= []).push(task);
+      // A ticked box is the record; remember it here only if the file could not be ticked.
+      if (status === 'done' && !ticked) (s.done[project] ??= []).push(task);
       if (status === 'failed') (s.failed[project] ??= {})[task] = (s.failed[project]?.[task] ?? 0) + 1;
     });
     return { ran: true, note: `${projectName(project)}: ${status} - ${task} (${detail})` };

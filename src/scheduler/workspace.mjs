@@ -34,6 +34,33 @@ function targetOf(/** @type {string} */ project) {
 }
 
 /**
+ * Brings new commits from origin into the target branch before a task starts, so it does not work on old code.
+ * Throws when origin cannot be reached or conflicts: the task then waits instead of running.
+ * @param {string} project
+ * @param {string} dir
+ * @param {string} target
+ */
+function pullOrigin(project, dir, target) {
+  if (!succeeds(project, 'remote', 'get-url', 'origin')) return;
+  try {
+    execFileSync('git', ['-C', dir, 'fetch', '-q', 'origin', target], {
+      stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+    });
+  } catch (err) {
+    const why = String(/** @type {{ stderr?: unknown }} */ (err).stderr ?? '').trim();
+    // A branch that only exists here has nothing to pull.
+    if (/couldn't find remote ref/i.test(why)) return;
+    throw new Error(`cannot fetch ${target} from origin: ${why.slice(-150)}`);
+  }
+  if (succeeds(dir, 'merge-base', '--is-ancestor', 'FETCH_HEAD', 'HEAD')) return;
+  if (!succeeds(dir, ...identity(dir), '-c', 'commit.gpgsign=false', 'merge', '--no-edit', 'FETCH_HEAD')) {
+    succeeds(dir, 'merge', '--abort');
+    throw new Error(`origin/${target} conflicts with your local ${target}. Merge it by hand.`);
+  }
+  if (publish(project, dir, true) !== target) throw new Error(`could not update ${target} with origin's commits`);
+}
+
+/**
  * Moves the worktree's commit where it belongs. Without a target branch everything stays on partition/auto.
  * @param {string} project
  * @param {string} dir
@@ -80,6 +107,7 @@ export function prepare(project) {
     succeeds(dir, 'merge', '--abort');
     throw new Error(`${BRANCH} conflicts with your branch. Merge or delete it first.`);
   }
+  if (target) pullOrigin(project, dir, target);
   return dir;
 }
 
